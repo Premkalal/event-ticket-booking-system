@@ -5,6 +5,7 @@ import { asyncHandler } from '../utils/asyncHandler';
 
 /**
  * Registers protected `/api/events` routes.
+ * Note: `/search` MUST remain registered before `/:id` so Express does not capture "search" as an id.
  */
 export function createEventRouter(
   controller: EventController,
@@ -13,6 +14,10 @@ export function createEventRouter(
   const router = Router();
   router.use(authenticate);
 
+  router.get('/search', asyncHandler(controller.search));
+  router.get('/', asyncHandler(controller.list));
+  router.get('/:id', asyncHandler(controller.getById));
   router.post('/', requireRole('ADMIN'), asyncHandler(controller.create));
+
   return router;
 }

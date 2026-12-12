@@ -49,3 +49,67 @@ export const createEventSchema = z.object({
 });
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
+
+export const uuidParamSchema = z.object({
+  id: z.string().uuid('Invalid event ID format'),
+});
+
+const paginationFields = {
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(12),
+};
+
+export const listEventsQuerySchema = z.object({
+  ...paginationFields,
+  includePast: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+});
+
+export const searchEventsQuerySchema = z
+  .object({
+    name: z.string().trim().min(1).max(150).optional(),
+    venue: z.string().trim().min(1).max(150).optional(),
+    category: categorySchema.optional(),
+    dateFrom: z
+      .string()
+      .datetime({ offset: true, message: 'dateFrom must be a valid ISO-8601 UTC timestamp' })
+      .transform((v) => new Date(v))
+      .optional(),
+    dateTo: z
+      .string()
+      .datetime({ offset: true, message: 'dateTo must be a valid ISO-8601 UTC timestamp' })
+      .transform((v) => new Date(v))
+      .optional(),
+    minPrice: z.coerce
+      .number({ invalid_type_error: 'minPrice must be an integer' })
+      .int('minPrice must be an integer')
+      .min(0, 'minPrice cannot be negative')
+      .optional(),
+    maxPrice: z.coerce
+      .number({ invalid_type_error: 'maxPrice must be an integer' })
+      .int('maxPrice must be an integer')
+      .min(0, 'maxPrice cannot be negative')
+      .optional(),
+    ...paginationFields,
+  })
+  .superRefine((data, ctx) => {
+    if (data.dateFrom && data.dateTo && data.dateFrom.getTime() > data.dateTo.getTime()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dateFrom'],
+        message: 'dateFrom must be before or equal to dateTo',
+      });
+    }
+    if (data.minPrice !== undefined && data.maxPrice !== undefined && data.minPrice > data.maxPrice) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['minPrice'],
+        message: 'minPrice must be less than or equal to maxPrice',
+      });
+    }
+  });
+
+export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
+export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;

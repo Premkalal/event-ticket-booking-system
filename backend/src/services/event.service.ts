@@ -1,7 +1,11 @@
 import { EventCategory } from '@prisma/client';
 import { Clock } from '../domain/clock';
-import { ConflictError, ValidationError } from '../errors/AppError';
-import { EventRecord, IEventRepository } from '../repositories/event.repository';
+import { ConflictError, NotFoundError, ValidationError } from '../errors/AppError';
+import {
+  EventRecord,
+  IEventRepository,
+  PaginatedEventRecords,
+} from '../repositories/event.repository';
 
 export interface EventDto {
   id: string;
@@ -29,6 +33,36 @@ export interface CreateEventParams {
   totalSeats: number;
 }
 
+export interface PaginationMeta {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface PaginatedEventsDto {
+  events: EventDto[];
+  pagination: PaginationMeta;
+}
+
+export interface ListEventsParams {
+  page: number;
+  pageSize: number;
+  includePast?: boolean;
+}
+
+export interface SearchEventsParams {
+  name?: string;
+  venue?: string;
+  category?: EventCategory;
+  dateFrom?: Date;
+  dateTo?: Date;
+  minPrice?: number;
+  maxPrice?: number;
+  page: number;
+  pageSize: number;
+}
+
 /**
  * Encapsulates event lifecycle business rules (creation, querying, updating, soft deletion, seat scaling).
  */
@@ -37,6 +71,51 @@ export class EventService {
     private readonly eventRepository: IEventRepository,
     private readonly clock: Clock,
   ) {}
+
+  /**
+   * Lists upcoming non-deleted events sorted ascending by start timestamp.
+   */
+  async listEvents(params: ListEventsParams): Promise<PaginatedEventsDto> {
+    const now = this.clock.now();
+    const result = await this.eventRepository.findMany({
+      now,
+      includePast: params.includePast,
+      page: params.page,
+      pageSize: params.pageSize,
+    });
+    return this.toPaginatedDto(result, params.page, params.pageSize, now);
+  }
+
+  /**
+   * Searches upcoming non-deleted events using AND-combined filters.
+   */
+  async searchEvents(params: SearchEventsParams): Promise<PaginatedEventsDto> {
+    const now = this.clock.now();
+    const result = await this.eventRepository.searchUpcoming({
+      now,
+      name: params.name,
+      venue: params.venue,
+      category: params.category,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      minPrice: params.minPrice,
+      maxPrice: params.maxPrice,
+      page: params.page,
+      pageSize: params.pageSize,
+    });
+    return this.toPaginatedDto(result, params.page, params.pageSize, now);
+  }
+
+  /**
+   * Retrieves a single non-deleted event by UUID or throws NotFoundError.
+   */
+  async getEventById(id: string): Promise<EventDto> {
+    const event = await this.eventRepository.findById(id);
+    if (!event) {
+      throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
+    }
+    return this.toEventDto(event, this.clock.now());
+  }
 
   /**
    * Creates a new upcoming event with normalized uppercase eventCode and full initial availability.
@@ -70,6 +149,23 @@ export class EventService {
     });
 
     return this.toEventDto(created, now);
+  }
+
+  private toPaginatedDto(
+    result: PaginatedEventRecords,
+    page: number,
+    pageSize: number,
+    now: Date,
+  ): PaginatedEventsDto {
+    return {
+      events: result.items.map((item) => this.toEventDto(item, now)),
+      pagination: {
+        page,
+        pageSize,
+        total: result.total,
+        totalPages: result.total === 0 ? 0 : Math.ceil(result.total / pageSize),
+      },
+    };
   }
 
   private toEventDto(record: EventRecord, now: Date): EventDto {

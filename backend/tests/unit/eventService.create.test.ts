@@ -1,6 +1,12 @@
 import { FixedClock } from '../../src/domain/clock';
 import { ConflictError, ValidationError } from '../../src/errors/AppError';
-import { IEventRepository, EventRecord } from '../../src/repositories/event.repository';
+import {
+  EventRecord,
+  IEventRepository,
+  ListEventsFilter,
+  PaginatedEventRecords,
+  SearchEventsFilter,
+} from '../../src/repositories/event.repository';
 import { EventService } from '../../src/services/event.service';
 
 class InMemoryEventRepository implements IEventRepository {
@@ -12,6 +18,14 @@ class InMemoryEventRepository implements IEventRepository {
 
   async findById(id: string): Promise<EventRecord | null> {
     return this.events.find((e) => e.id === id && e.deletedAt === null) ?? null;
+  }
+
+  async findMany(_filter: ListEventsFilter): Promise<PaginatedEventRecords> {
+    return { items: this.events, total: this.events.length };
+  }
+
+  async searchUpcoming(_filter: SearchEventsFilter): Promise<PaginatedEventRecords> {
+    return { items: this.events, total: this.events.length };
   }
 
   async create(data: {
