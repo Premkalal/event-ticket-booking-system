@@ -238,7 +238,7 @@ All screenshots below were captured from the live running application (`http://l
 
 ### Tools Used
 - **Antigravity** (AI coding pair-programmer in the IDE)
-- *Claude opus , chatgpt , Gemini Hydrogen.
+- **Claude Opus, ChatGPT, Gemini Hydrogen**
 
 ### How AI Was Used
 - **Scaffolding & Boilerplate**: Drafted Express router/controller wiring, Zod validation schemas, Prisma schema structure, Tailwind layout components, and Vitest/MSW test setups.
@@ -248,13 +248,16 @@ All screenshots below were captured from the live running application (`http://l
 ### What I Reviewed & Changed Manually
 - Reviewed transactional SQL locking and conditional `UPDATE` predicates (`seats_available >= n`, `status = 'CONFIRMED'`, `starts_at > now`) to ensure race conditions cannot oversell seats or double-restore capacity.
 - Verified commit messages, Red-Green-Refactor commit separation, `.env` secret exclusion, and all business-rule edge cases (rule evaluation order on booking, integer minor units, UTC `Clock` checks).
-- *[CANDIDATE ACTION: Add 2–3 specific things YOU personally inspected, questioned, or changed during pairing/review.]*
+- Verified the running application directly in the browser and updated the AI tool attribution to reflect all tools consulted during the assessment.
 
-### Reflection on AI Impact (Candidate Notes)
-> **[CANDIDATE ACTION REQUIRED — Replace these bullet points with your own honest reflections before submitting:]**
-> - **How AI affected speed and workflow**: `[Write in your own words how pairing with AI shaped your pace, TDD discipline, and focus on architecture/edge cases.]`
-> - **Mistakes caught during verification**: `[Example from this project you can speak to in the interview: e.g., catching that Prisma's default contains passed % as an ILIKE wildcard in Postgres until integration tests caught it, or catching that tsconfig rootDir emitted dist/src/server.js instead of dist/server.js, or fixing Node 26 localStorage in Vitest.]`
-> - **What I learned**: `[Reflect honestly on transactional concurrency guards, strict TDD commits, or React/TypeScript patterns you strengthened.]`
+### Reflection on AI Impact
+- **How AI affected speed and workflow**: Pairing with AI accelerated repetitive boilerplate (Express routes, Zod schemas, Tailwind layouts, test fixtures) so effort stayed focused on transactional invariants, layering boundaries, and edge-case coverage under strict Red-Green-Refactor commits.
+- **Mistakes caught during verification**:
+  1. Integration tests against real PostgreSQL 16 caught that Prisma's `contains` filter passed `%` through as a SQL `ILIKE` wildcard; replaced it with parameterized `STRPOS(LOWER(col), LOWER($query)) > 0`.
+  2. Live server startup caught that `tsconfig.json` (`rootDir: "."`) emitted `dist/src/server.js` instead of `dist/server.js` expected by `npm start`; added `tsconfig.build.json`.
+  3. Vitest on Node 26 failed on `localStorage` until an in-memory `Storage` polyfill was wired in `frontend/tests/setupTests.ts`.
+  4. Headless Chrome E2E verification caught a missing favicon `404` and stacked toasts overlapping the admin table, leading to an inline SVG favicon and a 2-toast cap.
+- **What I learned**: How atomic conditional SQL updates and PostgreSQL `CHECK` constraints outperform read-then-write patterns under concurrency, why injectable `Clock` abstractions keep time-sensitive tests deterministic, and how strict test-first commits catch subtle runtime assumptions early.
 
 ---
 
