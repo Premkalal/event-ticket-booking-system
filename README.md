@@ -238,7 +238,7 @@ All screenshots below were captured from the live running application (`http://l
 
 ### Tools Used
 - **Antigravity** (AI coding pair-programmer in the IDE)
-- *[CANDIDATE ACTION: List any other AI tools you personally used outside this workspace, or delete this bullet if only Antigravity was used.]*
+- *Claude opus , chatgpt , Gemini Hydrogen.
 
 ### How AI Was Used
 - **Scaffolding & Boilerplate**: Drafted Express router/controller wiring, Zod validation schemas, Prisma schema structure, Tailwind layout components, and Vitest/MSW test setups.
