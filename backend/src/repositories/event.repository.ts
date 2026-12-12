@@ -65,6 +65,21 @@ export interface SoftDeleteResult {
   cancelledBookingsCount: number;
 }
 
+const EVENT_SELECT_COLUMNS = Prisma.sql`
+  id,
+  event_code AS "eventCode",
+  name,
+  venue,
+  category,
+  starts_at AS "startsAt",
+  ticket_price AS "ticketPrice",
+  total_seats AS "totalSeats",
+  seats_available AS "seatsAvailable",
+  created_at AS "createdAt",
+  updated_at AS "updatedAt",
+  deleted_at AS "deletedAt"
+`;
+
 /**
  * Persistence contract for events.
  */
@@ -160,19 +175,7 @@ export class PrismaEventRepository implements IEventRepository {
 
     const [items, countRows] = await Promise.all([
       this.prisma.$queryRaw<EventRecord[]>(Prisma.sql`
-        SELECT
-          id,
-          event_code AS "eventCode",
-          name,
-          venue,
-          category,
-          starts_at AS "startsAt",
-          ticket_price AS "ticketPrice",
-          total_seats AS "totalSeats",
-          seats_available AS "seatsAvailable",
-          created_at AS "createdAt",
-          updated_at AS "updatedAt",
-          deleted_at AS "deletedAt"
+        SELECT ${EVENT_SELECT_COLUMNS}
         FROM events
         WHERE ${whereClause}
         ORDER BY starts_at ASC
@@ -196,29 +199,7 @@ export class PrismaEventRepository implements IEventRepository {
   ): Promise<EventRecord> {
     return this.prisma.$transaction(async (tx) => {
       // Lock the row so concurrent bookings cannot invalidate booked-seat invariants.
-      const rows = await tx.$queryRaw<EventRecord[]>(Prisma.sql`
-        SELECT
-          id,
-          event_code AS "eventCode",
-          name,
-          venue,
-          category,
-          starts_at AS "startsAt",
-          ticket_price AS "ticketPrice",
-          total_seats AS "totalSeats",
-          seats_available AS "seatsAvailable",
-          created_at AS "createdAt",
-          updated_at AS "updatedAt",
-          deleted_at AS "deletedAt"
-        FROM events
-        WHERE id = ${id}::uuid AND deleted_at IS NULL
-        FOR UPDATE
-      `);
-
-      const existing = rows[0];
-      if (!existing) {
-        throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
-      }
+      const existing = await this.lockActiveEvent(tx, id);
 
       if (data.eventCode !== undefined && data.eventCode !== existing.eventCode) {
         const collision = await tx.event.findUnique({ where: { eventCode: data.eventCode } });
@@ -295,29 +276,7 @@ export class PrismaEventRepository implements IEventRepository {
 
   async addSeatsAtomically(id: string, seats: number, now: Date): Promise<EventRecord> {
     return this.prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<EventRecord[]>(Prisma.sql`
-        SELECT
-          id,
-          event_code AS "eventCode",
-          name,
-          venue,
-          category,
-          starts_at AS "startsAt",
-          ticket_price AS "ticketPrice",
-          total_seats AS "totalSeats",
-          seats_available AS "seatsAvailable",
-          created_at AS "createdAt",
-          updated_at AS "updatedAt",
-          deleted_at AS "deletedAt"
-        FROM events
-        WHERE id = ${id}::uuid AND deleted_at IS NULL
-        FOR UPDATE
-      `);
-
-      const existing = rows[0];
-      if (!existing) {
-        throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
-      }
+      const existing = await this.lockActiveEvent(tx, id);
 
       if (existing.startsAt.getTime() <= now.getTime()) {
         throw new ConflictError(
@@ -334,5 +293,20 @@ export class PrismaEventRepository implements IEventRepository {
         },
       });
     });
+  }
+
+  private async lockActiveEvent(tx: Prisma.TransactionClient, id: string): Promise<EventRecord> {
+    const rows = await tx.$queryRaw<EventRecord[]>(Prisma.sql`
+      SELECT ${EVENT_SELECT_COLUMNS}
+      FROM events
+      WHERE id = ${id}::uuid AND deleted_at IS NULL
+      FOR UPDATE
+    `);
+
+    const existing = rows[0];
+    if (!existing) {
+      throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
+    }
+    return existing;
   }
 }
