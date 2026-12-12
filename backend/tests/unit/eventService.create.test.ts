@@ -28,6 +28,18 @@ class InMemoryEventRepository implements IEventRepository {
     return { items: this.events, total: this.events.length };
   }
 
+  async updateAtomically(): Promise<EventRecord> {
+    throw new Error('Not used in create unit tests');
+  }
+
+  async softDeleteAndCancelBookings(): Promise<{ cancelledBookingsCount: number }> {
+    throw new Error('Not used in create unit tests');
+  }
+
+  async addSeatsAtomically(): Promise<EventRecord> {
+    throw new Error('Not used in create unit tests');
+  }
+
   async create(data: {
     eventCode: string;
     name: string;

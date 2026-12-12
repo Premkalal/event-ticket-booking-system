@@ -113,3 +113,20 @@ export const searchEventsQuerySchema = z
 
 export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
 export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
+
+export const updateEventSchema = createEventSchema
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided for update',
+  });
+
+export const addSeatsSchema = z.object({
+  seats: z
+    .number({ required_error: 'seats is required', invalid_type_error: 'seats must be an integer' })
+    .int('seats must be a whole number')
+    .min(1, 'seats must be at least 1')
+    .max(MAX_EVENT_SEATS, `seats cannot exceed ${MAX_EVENT_SEATS}`),
+});
+
+export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+export type AddSeatsInput = z.infer<typeof addSeatsSchema>;

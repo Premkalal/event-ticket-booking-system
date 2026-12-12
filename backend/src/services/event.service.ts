@@ -63,6 +63,16 @@ export interface SearchEventsParams {
   pageSize: number;
 }
 
+export interface UpdateEventParams {
+  eventCode?: string;
+  name?: string;
+  venue?: string;
+  category?: EventCategory;
+  startsAt?: Date;
+  ticketPrice?: number;
+  totalSeats?: number;
+}
+
 /**
  * Encapsulates event lifecycle business rules (creation, querying, updating, soft deletion, seat scaling).
  */
@@ -115,6 +125,43 @@ export class EventService {
       throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
     }
     return this.toEventDto(event, this.clock.now());
+  }
+
+  /**
+   * Updates an event atomically, enforcing code uniqueness, seat bounds, and schedule rules.
+   */
+  async updateEvent(id: string, params: UpdateEventParams): Promise<EventDto> {
+    const now = this.clock.now();
+    const updated = await this.eventRepository.updateAtomically(
+      id,
+      {
+        eventCode: params.eventCode?.trim().toUpperCase(),
+        name: params.name?.trim(),
+        venue: params.venue?.trim(),
+        category: params.category,
+        startsAt: params.startsAt,
+        ticketPrice: params.ticketPrice,
+        totalSeats: params.totalSeats,
+      },
+      now,
+    );
+    return this.toEventDto(updated, now);
+  }
+
+  /**
+   * Soft-deletes an event and atomically cancels any CONFIRMED bookings for it.
+   */
+  async deleteEvent(id: string): Promise<{ cancelledBookingsCount: number }> {
+    return this.eventRepository.softDeleteAndCancelBookings(id, this.clock.now());
+  }
+
+  /**
+   * Atomically adds seats to an upcoming non-deleted event.
+   */
+  async addSeats(id: string, seats: number): Promise<EventDto> {
+    const now = this.clock.now();
+    const updated = await this.eventRepository.addSeatsAtomically(id, seats, now);
+    return this.toEventDto(updated, now);
   }
 
   /**

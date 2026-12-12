@@ -17,7 +17,11 @@ export function createEventRouter(
   router.get('/search', asyncHandler(controller.search));
   router.get('/', asyncHandler(controller.list));
   router.get('/:id', asyncHandler(controller.getById));
+
   router.post('/', requireRole('ADMIN'), asyncHandler(controller.create));
+  router.put('/:id', requireRole('ADMIN'), asyncHandler(controller.update));
+  router.delete('/:id', requireRole('ADMIN'), asyncHandler(controller.remove));
+  router.post('/:id/add-seats', requireRole('ADMIN'), asyncHandler(controller.addSeats));
 
   return router;
 }

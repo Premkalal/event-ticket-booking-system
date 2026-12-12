@@ -1,4 +1,5 @@
 import { EventCategory, Prisma, PrismaClient } from '@prisma/client';
+import { ConflictError, NotFoundError, ValidationError } from '../errors/AppError';
 
 export interface EventRecord {
   id: string;
@@ -23,6 +24,16 @@ export interface CreateEventRecordInput {
   startsAt: Date;
   ticketPrice: number;
   totalSeats: number;
+}
+
+export interface UpdateEventRecordInput {
+  eventCode?: string;
+  name?: string;
+  venue?: string;
+  category?: EventCategory;
+  startsAt?: Date;
+  ticketPrice?: number;
+  totalSeats?: number;
 }
 
 export interface ListEventsFilter {
@@ -50,6 +61,10 @@ export interface PaginatedEventRecords {
   total: number;
 }
 
+export interface SoftDeleteResult {
+  cancelledBookingsCount: number;
+}
+
 /**
  * Persistence contract for events.
  */
@@ -59,6 +74,9 @@ export interface IEventRepository {
   create(data: CreateEventRecordInput): Promise<EventRecord>;
   findMany(filter: ListEventsFilter): Promise<PaginatedEventRecords>;
   searchUpcoming(filter: SearchEventsFilter): Promise<PaginatedEventRecords>;
+  updateAtomically(id: string, data: UpdateEventRecordInput, now: Date): Promise<EventRecord>;
+  softDeleteAndCancelBookings(id: string, now: Date): Promise<SoftDeleteResult>;
+  addSeatsAtomically(id: string, seats: number, now: Date): Promise<EventRecord>;
 }
 
 export class PrismaEventRepository implements IEventRepository {
@@ -169,5 +187,152 @@ export class PrismaEventRepository implements IEventRepository {
     ]);
 
     return { items, total: countRows[0]?.total ?? 0 };
+  }
+
+  async updateAtomically(
+    id: string,
+    data: UpdateEventRecordInput,
+    now: Date,
+  ): Promise<EventRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      // Lock the row so concurrent bookings cannot invalidate booked-seat invariants.
+      const rows = await tx.$queryRaw<EventRecord[]>(Prisma.sql`
+        SELECT
+          id,
+          event_code AS "eventCode",
+          name,
+          venue,
+          category,
+          starts_at AS "startsAt",
+          ticket_price AS "ticketPrice",
+          total_seats AS "totalSeats",
+          seats_available AS "seatsAvailable",
+          created_at AS "createdAt",
+          updated_at AS "updatedAt",
+          deleted_at AS "deletedAt"
+        FROM events
+        WHERE id = ${id}::uuid AND deleted_at IS NULL
+        FOR UPDATE
+      `);
+
+      const existing = rows[0];
+      if (!existing) {
+        throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
+      }
+
+      if (data.eventCode !== undefined && data.eventCode !== existing.eventCode) {
+        const collision = await tx.event.findUnique({ where: { eventCode: data.eventCode } });
+        if (collision && collision.id !== id) {
+          throw new ConflictError(
+            `An event with code "${data.eventCode}" already exists`,
+            'DUPLICATE_EVENT_CODE',
+          );
+        }
+      }
+
+      if (data.startsAt !== undefined) {
+        if (existing.startsAt.getTime() <= now.getTime()) {
+          throw new ConflictError(
+            'Cannot edit the schedule of a past or started event',
+            'EVENT_ALREADY_STARTED',
+          );
+        }
+        if (data.startsAt.getTime() <= now.getTime()) {
+          throw new ValidationError('Updated start time must be in the future', [
+            { field: 'startsAt', message: 'startsAt must be in the future' },
+          ]);
+        }
+      }
+
+      let nextSeatsAvailable = existing.seatsAvailable;
+      if (data.totalSeats !== undefined) {
+        const booked = existing.totalSeats - existing.seatsAvailable;
+        if (data.totalSeats < booked) {
+          throw new ConflictError(
+            `Cannot reduce totalSeats below ${booked} already booked seats`,
+            'SEATS_CONFLICT',
+          );
+        }
+        nextSeatsAvailable = data.totalSeats - booked;
+      }
+
+      return tx.event.update({
+        where: { id },
+        data: {
+          ...(data.eventCode !== undefined ? { eventCode: data.eventCode } : {}),
+          ...(data.name !== undefined ? { name: data.name } : {}),
+          ...(data.venue !== undefined ? { venue: data.venue } : {}),
+          ...(data.category !== undefined ? { category: data.category } : {}),
+          ...(data.startsAt !== undefined ? { startsAt: data.startsAt } : {}),
+          ...(data.ticketPrice !== undefined ? { ticketPrice: data.ticketPrice } : {}),
+          ...(data.totalSeats !== undefined
+            ? { totalSeats: data.totalSeats, seatsAvailable: nextSeatsAvailable }
+            : {}),
+        },
+      });
+    });
+  }
+
+  async softDeleteAndCancelBookings(id: string, now: Date): Promise<SoftDeleteResult> {
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.event.updateMany({
+        where: { id, deletedAt: null },
+        data: { deletedAt: now },
+      });
+
+      if (updated.count === 0) {
+        throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
+      }
+
+      const cancelled = await tx.booking.updateMany({
+        where: { eventId: id, status: 'CONFIRMED' },
+        data: { status: 'CANCELLED', cancelledAt: now },
+      });
+
+      return { cancelledBookingsCount: cancelled.count };
+    });
+  }
+
+  async addSeatsAtomically(id: string, seats: number, now: Date): Promise<EventRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<EventRecord[]>(Prisma.sql`
+        SELECT
+          id,
+          event_code AS "eventCode",
+          name,
+          venue,
+          category,
+          starts_at AS "startsAt",
+          ticket_price AS "ticketPrice",
+          total_seats AS "totalSeats",
+          seats_available AS "seatsAvailable",
+          created_at AS "createdAt",
+          updated_at AS "updatedAt",
+          deleted_at AS "deletedAt"
+        FROM events
+        WHERE id = ${id}::uuid AND deleted_at IS NULL
+        FOR UPDATE
+      `);
+
+      const existing = rows[0];
+      if (!existing) {
+        throw new NotFoundError('Event not found', 'EVENT_NOT_FOUND');
+      }
+
+      if (existing.startsAt.getTime() <= now.getTime()) {
+        throw new ConflictError(
+          'Cannot add seats to a past or started event',
+          'EVENT_ALREADY_STARTED',
+        );
+      }
+
+      return tx.event.update({
+        where: { id },
+        data: {
+          totalSeats: { increment: seats },
+          seatsAvailable: { increment: seats },
+        },
+      });
+    });
   }
 }
