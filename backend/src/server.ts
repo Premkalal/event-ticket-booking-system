@@ -1,13 +1,20 @@
 import { loadConfig } from './config/env';
 import { prisma } from './config/prisma';
+import { logger } from './config/logger';
+import { SystemClock } from './domain/clock';
 import { createApp } from './app';
 
 const config = loadConfig();
-const app = createApp({ prisma });
+const app = createApp({
+  prisma,
+  clock: new SystemClock(),
+  jwtSecret: config.JWT_SECRET,
+  jwtExpiresIn: config.JWT_EXPIRES_IN,
+  corsOrigin: config.CORS_ORIGIN,
+});
 
 const server = app.listen(config.PORT, () => {
-  // eslint-disable-next-line no-console
-  console.info(`Server listening on port ${config.PORT}`);
+  logger.info({ port: config.PORT }, 'Server listening');
 });
 
 async function shutdown(): Promise<void> {
