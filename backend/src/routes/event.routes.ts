@@ -1,5 +1,6 @@
 import { RequestHandler, Router } from 'express';
 import { EventController } from '../controllers/event.controller';
+import { BookingController } from '../controllers/booking.controller';
 import { requireRole } from '../middleware/auth.middleware';
 import { asyncHandler } from '../utils/asyncHandler';
 
@@ -9,6 +10,7 @@ import { asyncHandler } from '../utils/asyncHandler';
  */
 export function createEventRouter(
   controller: EventController,
+  bookingController: BookingController,
   authenticate: RequestHandler,
 ): Router {
   const router = Router();
@@ -17,6 +19,8 @@ export function createEventRouter(
   router.get('/search', asyncHandler(controller.search));
   router.get('/', asyncHandler(controller.list));
   router.get('/:id', asyncHandler(controller.getById));
+
+  router.post('/:id/book', asyncHandler(bookingController.book));
 
   router.post('/', requireRole('ADMIN'), asyncHandler(controller.create));
   router.put('/:id', requireRole('ADMIN'), asyncHandler(controller.update));
