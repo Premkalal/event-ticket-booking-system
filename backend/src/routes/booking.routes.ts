@@ -13,6 +13,7 @@ export function createBookingRouter(
   router.use(authenticate);
 
   router.get('/me', asyncHandler(controller.myBookings));
+  router.post('/:id/cancel', asyncHandler(controller.cancel));
 
   return router;
 }

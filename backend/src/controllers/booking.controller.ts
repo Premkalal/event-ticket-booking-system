@@ -1,6 +1,9 @@
 import { Request, Response } from 'express';
 import { BookingService } from '../services/booking.service';
-import { myBookingsQuerySchema } from '../validation/booking.validation';
+import {
+  bookingIdParamSchema,
+  myBookingsQuerySchema,
+} from '../validation/booking.validation';
 import { uuidParamSchema } from '../validation/event.validation';
 
 /**
@@ -19,5 +22,11 @@ export class BookingController {
     const { page, pageSize } = myBookingsQuerySchema.parse(req.query);
     const result = await this.bookingService.getMyBookings(req.user!.id, page, pageSize);
     res.status(200).json(result);
+  };
+
+  cancel = async (req: Request, res: Response): Promise<void> => {
+    const { id } = bookingIdParamSchema.parse(req.params);
+    const booking = await this.bookingService.cancelBooking(id, req.user!.id);
+    res.status(200).json({ booking });
   };
 }

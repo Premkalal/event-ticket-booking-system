@@ -59,6 +59,20 @@ class InMemoryBookingRepository implements IBookingRepository {
   async findByUserId(): Promise<{ items: BookingWithEventRecord[]; total: number }> {
     return { items: this.bookings, total: this.bookings.length };
   }
+
+  async cancelAtomically(
+    bookingId: string,
+    userId: string,
+    now: Date,
+  ): Promise<BookingWithEventRecord> {
+    const booking = this.bookings.find((b) => b.id === bookingId);
+    if (!booking || booking.userId !== userId) {
+      throw new NotFoundError('Booking not found', 'BOOKING_NOT_FOUND');
+    }
+    booking.status = 'CANCELLED';
+    booking.cancelledAt = now;
+    return booking;
+  }
 }
 
 describe('BookingService.bookTickets (unit)', () => {

@@ -119,6 +119,15 @@ export class BookingService {
     };
   }
 
+  /**
+   * Cancels an owner's upcoming CONFIRMED booking atomically and restores its seats.
+   */
+  async cancelBooking(bookingId: string, userId: string): Promise<BookingDto> {
+    const now = this.clock.now();
+    const cancelled = await this.bookingRepository.cancelAtomically(bookingId, userId, now);
+    return this.toBookingDto(cancelled, now);
+  }
+
   private toBookingDto(record: BookingWithEventRecord, now: Date): BookingDto {
     const isDeleted = record.event.deletedAt !== null;
     const isUpcoming = record.event.startsAt.getTime() > now.getTime();
