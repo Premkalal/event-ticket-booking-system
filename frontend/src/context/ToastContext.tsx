@@ -25,10 +25,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const showToast = useCallback(
     (message: string, kind: ToastKind = 'success') => {
       const id = Date.now() + Math.floor(Math.random() * 1000);
-      setToasts((prev) => [...prev, { id, kind, message }]);
+      setToasts((prev) => [...prev.slice(-1), { id, kind, message }]);
       setTimeout(() => {
         dismiss(id);
-      }, 4500);
+      }, 3500);
     },
     [dismiss],
   );
